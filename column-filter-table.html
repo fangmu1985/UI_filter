@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>列头漏斗过滤表格</title>
+<style>
+/* ========== Reset & Base ========== */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: #f0f2f5;
+  color: #333;
+  padding: 24px;
+}
+
+/* ========== Main Search Area ========== */
+.main-search {
+  background: #fff;
+  border-radius: 8px;
+  padding: 20px 24px;
+  margin-bottom: 16px;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.main-search label { font-size: 14px; font-weight: 500; color: #555; white-space: nowrap; }
+.main-search select, .main-search input {
+  height: 34px;
+  border: 1px solid #d9d9d9;
+  border-radius: 4px;
+  padding: 0 10px;
+  font-size: 13px;
+  outline: none;
+  transition: border-color 0.2s;
+}
+.main-search select:focus, .main-search input:focus { border-color: #1890ff; }
+.main-search .btn-primary {
+  height: 34px;
+  padding: 0 20px;
+  background: #1890ff;
+  color: #fff;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  transition: background 0.2s;
+}
+.main-search .btn-primary:hover { background: #40a9ff; }
+.main-search .btn-export {
+  height: 34px;
+  padding: 0 16px;
+  background: #fff;
+  color: #1890ff;
+  border: 1px solid #1890ff;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 13px;
+  margin-left: auto;
+  transition: all 0.2s;
+}
+.main-search .btn-export:hover { background: #e6f7ff; }
+
+/* ========== Toolbar ========== */
+.toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.toolbar .result-info { font-size: 13px; color: #666; }
+.toolbar .btn-reset-all {
+  height: 32px;
+  padding: 0 16px;
+  background: #fff;
+  color: #ff4d4f;
+  border: 1px solid #ff4d4f;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 12px;
+  transition: all 0.2s;
+}
+.toolbar .btn-reset-all:hover { background: #fff2f0; }
+.toolbar .btn-reset-all:disabled { color: #ccc; border-color: #d9d9d9; cursor: not-allowed; background: #f5f5f5; }
+
+/* ========== Table ========== */
+.table-wrap {
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+  overflow-x: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+thead th {
+  background: #fafafa;
+  border-bottom: 2px solid #e8e8e8;
+  padding: 10px 12px;
+  text-align: left;
+  font-weight: 600;
+  color: #333;
+  white-space: nowrap;
+  position: relative;
+  user-select: none;
+}
+thead th .th-content { display: flex; align-items: center; gap: 4px; }
+thead th .filter-btn {
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border-radius: 3px;
+  line-height: 1;
+  transition: all 0.15s;
+  flex-shrink: 0;
+  margin-left: 2px;
+}
+thead th .filter-btn svg { width: 13px; height: 13px; display: block; }
+thead th .filter-btn.inactive { color: #bfbfbf; }
+thead th .filter-btn.active { color: #1890ff; background: #e6f7ff; }
+thead th .filter-btn:hover { background: #f0f0f0; }
+thead th .filter-btn.active:hover { background: #bae7ff; }
+tbody td { padding: 9px 12px; border-bottom: 1px solid #f0f0f0; color: #444; }
+tbody tr:hover td { background: #fafafa; }
+
+/* ========== Pagination ========== */
+.pagination {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 24px;
+  background: #fff;
+  border-radius: 0 0 8px 8px;
+  border-top: 1px solid #f0f0f0;
+}
+.pagination .page-info { font-size: 13px; color: #666; margin-right: 8px; }
+.pagination button {
+  width: 32px; height: 32px;
+  border: 1px solid #d9d9d9;
+  background: #fff;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 13px;
+  transition: all 0.15s;
+}
+.pagination button:hover:not(:disabled) { border-color: #1890ff; color: #1890ff; }
+.pagination button:disabled { color: #d9d9d9; cursor: not-allowed; }
+.pagination button.current { background: #1890ff; color: #fff; border-color: #1890ff; }
+.pagination .page-size-select { height: 32px; border: 1px solid #d9d9d9; border-radius: 4px; font-size: 13px; padding: 0 6px; }
+
+/* ========== Filter Panel Popover ========== */
+.filter-panel-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 998;
+}
+.filter-panel {
+  position: absolute;
+  z-index: 999;
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 6px 24px rgba(0,0,0,0.15);
+  min-width: 220px;
+  max-width: 300px;
+  padding: 16px;
+  animation: fadeIn 0.15s ease;
+}
+@keyframes fadeIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+.filter-panel .fp-search {
+  width: 100%;
+  height: 30px;
+  border: 1px solid #d9d9d9;
+  border-radius: 4px;
+  padding: 0 8px;
+  font-size: 12px;
+  margin-bottom: 8px;
+  outline: none;
+}
+.filter-panel .fp-search:focus { border-color: #1890ff; }
+
+.filter-panel .fp-operator {
+  width: 100%;
+  height: 32px;
+  border: 1px solid #d9d9d9;
+  border-radius: 4px;
+  font-size: 13px;
+  padding: 0 8px;
+  margin-bottom: 8px;
+  outline: none;
+}
+
+.filter-panel .fp-num-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.filter-panel .fp-num-row input {
+  flex: 1;
+  height: 32px;
+  border: 1px solid #d9d9d9;
+  border-radius: 4px;
+  padding: 0 8px;
+  font-size: 13px;
+  outline: none;
+}
+.filter-panel .fp-num-row input:focus { border-color: #1890ff; }
+.filter-panel .fp-num-row span { color: #999; font-size: 12px; white-space: nowrap; }
+
+.filter-panel .fp-enum-list {
+  max-height: 200px;
+  overflow-y: auto;
+  margin-bottom: 8px;
+  border: 1px solid #f0f0f0;
+  border-radius: 4px;
+  padding: 4px 0;
+}
+.filter-panel .fp-enum-list label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.1s;
+}
+.filter-panel .fp-enum-list label:hover { background: #f5f5f5; }
+.filter-panel .fp-enum-list input[type="checkbox"] { accent-color: #1890ff; cursor: pointer; }
+.filter-panel .fp-enum-actions {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.filter-panel .fp-enum-actions button {
+  flex: 1;
+  height: 26px;
+  border: 1px solid #d9d9d9;
+  background: #fff;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 12px;
+  transition: all 0.15s;
+}
+.filter-panel .fp-enum-actions button:hover { border-color: #1890ff; color: #1890ff; }
+.filter-panel .fp-enum-empty { text-align: center; padding: 12px; color: #999; font-size: 12px; }
+
+.filter-panel .fp-text-input {
+  width: 100%;
+  height: 32px;
+  border: 1px solid #d9d9d9;
+  border-radius: 4px;
+  padding: 0 8px;
+  font-size: 13px;
+  outline: none;
+  margin-bottom: 8px;
+}
+.filter-panel .fp-text-input:focus { border-color: #1890ff; }
+
+.filter-panel .fp-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  border-top: 1px solid #f0f0f0;
+  padding-top: 12px;
+  margin-top: 4px;
+}
+.filter-panel .fp-actions button {
+  height: 30px;
+  padding: 0 16px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 13px;
+  transition: all 0.15s;
+}
+.fp-btn-reset { background: #fff; border: 1px solid #d9d9d9; color: #666; }
+.fp-btn-reset:hover { border-color: #ff4d4f; color: #ff4d4f; }
+.fp-btn-ok { background: #1890ff; border: 1px solid #1890ff; color: #fff; }
+.fp-btn-ok:hover { background: #40a9ff; border-color: #40a9ff; }
+
+/* ========== Toast ========== */
+.toast {
+  position: fixed;
+  top: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #52c41a;
+  color: #fff;
+  padding: 10px 24px;
+  border-radius: 6px;
+  font-size: 14px;
+  z-index: 9999;
+  animation: toastIn 0.25s ease, toastOut 0.25s ease 1.5s forwards;
+  pointer-events: none;
+}
+@keyframes toastIn { from { opacity: 0; transform: translateX(-50%) translateY(-10px); } to { opacity: 1; transform: translateX(-50%) translateY(0); } }
+@keyframes toastOut { from { opacity: 1; } to { opacity: 0; } }
+</style>
+</head>
+<body>
+
+<!-- ========== Main Search ========== -->
+<div class="main-search">
+  <label>品类：</label>
+  <select id="mainCategory">
+    <option value="">全部</option>
+    <option value="服装">服装</option>
+    <option value="鞋靴">鞋靴</option>
+    <option value="配饰">配饰</option>
+  </select>
+  <label>年份：</label>
+  <select id="mainYear">
+    <option value="">全部</option>
+    <option value="2024">2024</option>
+    <option value="2025">2025</option>
+  </select>
+  <button class="btn-primary" onclick="mainSearch()">🔍 查询</button>
+  <button class="btn-export" onclick="exportData()">📥 下载明细</button>
+</div>
+
+<!-- ========== Toolbar ========== -->
+<div class="toolbar">
+  <span class="result-info" id="resultInfo">共 0 条记录</span>
+  <button class="btn-reset-all" id="btnResetAll" disabled onclick="clearAllFilters()">清除所有过滤</button>
+</div>
+
+<!-- ========== Table ========== -->
+<div class="table-wrap">
+  <table>
+    <thead id="tableHead"></thead>
+    <tbody id="tableBody"></tbody>
+  </table>
+  <div class="pagination" id="pagination"></div>
+</div>
+
+<!-- ========== Filter Panel (dynamic) ========== -->
+<div id="filterPanelContainer"></div>
+
+<script>
+// ==================== MOCK DATA ====================
+const ALL_DATA = [];
+const categories = ['服装','服装','服装','鞋靴','鞋靴','配饰','配饰'];
+const products = ['条纹衬衫','修身西裤','牛仔夹克','运动跑鞋','切尔西靴','真皮腰带','太阳镜','POLO衫','阔腿裤','帆布鞋'];
+const statuses = ['已初回','未初回','部分初回','已完成'];
+const brands = ['耐克','阿迪达斯','ZARA','优衣库','李宁'];
+const years = ['2024','2025'];
+
+for (let i = 1; i <= 200; i++) {
+  ALL_DATA.push({
+    id: i,
+    category: categories[i % categories.length],
+    product: products[i % products.length] + (i % 3 === 0 ? '新款' : ''),
+    brand: brands[i % brands.length],
+    year: years[i % 2],
+    stock: Math.floor(Math.random() * 200) + 1,
+    price: +(Math.random() * 800 + 50).toFixed(2),
+    status: statuses[i % statuses.length],
+    warehouse: ['北京仓','上海仓','广州仓','成都仓'][i % 4],
+  });
+}
+
+// ==================== COLUMN DEFINITIONS ====================
+const COLUMNS = [
+  { key: 'id',       label: '序号',       type: 'number' },
+  { key: 'category', label: '品类',       type: 'enum' },
+  { key: 'product',  label: '商品名称',   type: 'text' },
+  { key: 'brand',    label: '品牌',       type: 'enum' },
+  { key: 'year',     label: '年份',       type: 'enum' },
+  { key: 'stock',    label: '可用库存',   type: 'number' },
+  { key: 'price',    label: '单价(元)',   type: 'number' },
+  { key: 'status',   label: '初回状态',   type: 'enum' },
+  { key: 'warehouse',label: '仓库',       type: 'enum' },
+];
+
+// ==================== STATE ====================
+let mainQuery = { category: '', year: '' };
+let columnFilters = {};       // { columnKey: { type, value } }
+let currentPage = 1;
+let pageSize = 20;
+
+// ==================== DERIVED DATA ====================
+function getMainFilteredData() {
+  return ALL_DATA.filter(row => {
+    if (mainQuery.category && row.category !== mainQuery.category) return false;
+    if (mainQuery.year && row.year !== mainQuery.year) return false;
+    return true;
+  });
+}
+
+function getColumnFilteredData(baseData) {
+  return baseData.filter(row => {
+    for (const [key, filter] of Object.entries(columnFilters)) {
+      const cellVal = row[key];
+      if (filter.type === 'number') {
+        if (!applyNumberFilter(cellVal, filter)) return false;
+      } else if (filter.type === 'enum') {
+        if (!filter.checkedValues.has(String(cellVal))) return false;
+      } else if (filter.type === 'text') {
+        if (!filter.value || filter.value === '') continue;
+        if (!String(cellVal).toLowerCase().includes(filter.value.toLowerCase())) return false;
+      }
+    }
+    return true;
+  });
+}
+
+function applyNumberFilter(cellVal, filter) {
+  const num = parseFloat(cellVal);
+  if (isNaN(num)) return true;
+  const v1 = filter.v1;
+  const v2 = filter.v2;
+  switch (filter.op) {
+    case '=':  return num === v1;
+    case '<>': return num !== v1;
+    case '>':  return num > v1;
+    case '>=': return num >= v1;
+    case '<':  return num < v1;
+    case '<=': return num <= v1;
+    case 'between': return num >= v1 && num <= v2;
+    default: return true;
+  }
+}
+
+function getFullFilteredData() {
+  const base = getMainFilteredData();
+  return getColumnFilteredData(base);
+}
+
+// ==================== RENDER TABLE ====================
+const FILTER_ICON_SVG = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 2.5h13L10 7.5v5L6 9.5v-2L1.5 2.5z"/></svg>`;
+
+function renderTableHead() {
+  const thead = document.getElementById('tableHead');
+  thead.innerHTML = COLUMNS.map(col => {
+    const isActive = columnFilters[col.key] && columnFilters[col.key].active;
+    const cls = isActive ? 'active' : 'inactive';
+    return `<th>
+      <div class="th-content">
+        <span class="th-label">${col.label}</span>
+        <span class="filter-btn ${cls}" data-col="${col.key}" title="点击过滤">${FILTER_ICON_SVG}</span>
+      </div>
+    </th>`;
+  }).join('');
+}
+
+function renderBody() {
+  const full = getFullFilteredData();
+  const total = full.length;
+  const start = (currentPage - 1) * pageSize;
+  const pageData = full.slice(start, start + pageSize);
+  const tbody = document.getElementById('tableBody');
+  tbody.innerHTML = pageData.map(row => {
+    return '<tr>' + COLUMNS.map(c => `<td>${row[c.key]}</td>`).join('') + '</tr>';
+  }).join('');
+  updateInfo(total);
+  renderPagination(total);
+  updateResetAllBtn();
+}
+
+function updateInfo(total) {
+  document.getElementById('resultInfo').textContent = `共 ${total} 条记录`;
+}
+
+function renderPagination(total) {
+  const totalPages = Math.ceil(total / pageSize);
+  const wrap = document.getElementById('pagination');
+  if (totalPages <= 1) { wrap.innerHTML = ''; return; }
+  let html = `<span class="page-info">第 ${currentPage}/${totalPages} 页</span>`;
+  html += `<button ${currentPage===1?'disabled':''} onclick="goPage(${currentPage-1})">◀</button>`;
+  for (let p = 1; p <= totalPages; p++) {
+    if (totalPages <= 7 || p === 1 || p === totalPages || Math.abs(p - currentPage) <= 1) {
+      if (p === currentPage) html += `<button class="current">${p}</button>`;
+      else html += `<button onclick="goPage(${p})">${p}</button>`;
+    } else if (p === 2 && currentPage > 4) {
+      html += `<button disabled>...</button>`;
+    } else if (p === totalPages - 1 && currentPage < totalPages - 3) {
+      html += `<button disabled>...</button>`;
+    }
+  }
+  html += `<button ${currentPage===totalPages?'disabled':''} onclick="goPage(${currentPage+1})">▶</button>`;
+  html += `<select class="page-size-select" onchange="changePageSize(this.value)">
+    ${[10,20,50,100].map(s => `<option value="${s}" ${s===pageSize?'selected':''}>${s}条/页</option>`).join('')}
+  </select>`;
+  wrap.innerHTML = html;
+}
+
+function updateResetAllBtn() {
+  const hasFilter = Object.keys(columnFilters).length > 0;
+  document.getElementById('btnResetAll').disabled = !hasFilter;
+}
+
+function goPage(p) {
+  const total = Math.ceil(getFullFilteredData().length / pageSize);
+  if (p < 1 || p > total) return;
+  currentPage = p;
+  renderBody();
+}
+
+function changePageSize(size) {
+  pageSize = +size;
+  currentPage = 1;
+  renderBody();
+}
+
+// ==================== FILTER PANEL ====================
+let openPanelKey = null;
+
+function setupFilterBtnListeners() {
+  document.querySelectorAll('.filter-btn').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const colKey = btn.dataset.col;
+      if (openPanelKey === colKey) { closeFilterPanel(); return; }
+      closeFilterPanel();
+      openFilterPanel(colKey, btn);
+    });
+  });
+}
+
+function closeFilterPanel() {
+  openPanelKey = null;
+  document.getElementById('filterPanelContainer').innerHTML = '';
+}
+
+function openFilterPanel(colKey, anchorEl) {
+  openPanelKey = colKey;
+  const col = COLUMNS.find(c => c.key === colKey);
+  const existing = columnFilters[colKey] || {};
+  const rect = anchorEl.getBoundingClientRect();
+
+  let html = '';
+  if (col.type === 'number') {
+    html = renderNumberPanel(colKey, existing);
+  } else if (col.type === 'enum') {
+    html = renderEnumPanel(colKey, existing);
+  } else if (col.type === 'text') {
+    html = renderTextPanel(colKey, existing);
+  }
+  html += filterPanelFooter(colKey, col.type);
+
+  const container = document.getElementById('filterPanelContainer');
+  container.innerHTML = `<div class="filter-panel-overlay" onclick="closeFilterPanel()"></div>
+    <div class="filter-panel" style="top:${rect.bottom + 4}px; left:${Math.min(rect.left, window.innerWidth-310)}px;" onclick="event.stopPropagation()">
+      ${html}
+    </div>`;
+
+  // Init enum checkboxes
+  if (col.type === 'enum') {
+    initEnumState(colKey, existing);
+  }
+  // Init number values — already rendered by renderNumberPanel, no extra work needed
+  // Init text value
+  if (col.type === 'text' && existing.value) {
+    const ti = document.querySelector('.fp-text-input');
+    if (ti) ti.value = existing.value;
+  }
+  // Init enum search
+  const searchInput = document.querySelector('.fp-search');
+  if (searchInput) {
+    searchInput.addEventListener('input', () => filterEnumOptions(searchInput.value));
+  }
+}
+
+function renderNumberPanel(colKey, existing) {
+  const ops = [
+    { v: '=', label: '= 等于' },
+    { v: '<>', label: '<> 不等于' },
+    { v: '>', label: '> 大于' },
+    { v: '>=', label: '>= 大于等于' },
+    { v: '<', label: '< 小于' },
+    { v: '<=', label: '<= 小于等于' },
+    { v: 'between', label: 'Between 介于之间' },
+  ];
+  const sel = existing.op || '>=';
+  const isBetween = existing.op === 'between';
+  const v1 = existing.v1 != null ? existing.v1 : '';
+  const v2 = existing.v2 != null ? existing.v2 : '';
+  let inputsHtml;
+  if (isBetween) {
+    inputsHtml = `<div class="fp-num-row" id="numInputsWrap">
+      <input id="numVal1" type="text" value="${v1}" placeholder="Min" oninput="this.value=this.value.replace(/[^0-9.\-]/g,'')">
+      <span>~</span>
+      <input id="numVal2" type="text" value="${v2}" placeholder="Max" oninput="this.value=this.value.replace(/[^0-9.\-]/g,'')">
+    </div>`;
+  } else {
+    inputsHtml = `<div class="fp-num-row" id="numInputsWrap">
+      <input id="numVal1" type="text" value="${v1}" placeholder="输入数值" oninput="this.value=this.value.replace(/[^0-9.\-]/g,'')">
+    </div>`;
+  }
+  return `<select class="fp-operator" onchange="handleNumOpChange('${colKey}')">
+    ${ops.map(o => `<option value="${o.v}" ${o.v===sel?'selected':''}>${o.label}</option>`).join('')}
+  </select>${inputsHtml}`;
+}
+
+function handleNumOpChange(colKey) {
+  const op = document.querySelector('.fp-operator')?.value;
+  if (!op) return;
+  const v1 = document.getElementById('numVal1')?.value || '';
+  let inputsHtml;
+  if (op === 'between') {
+    inputsHtml = `<div class="fp-num-row" id="numInputsWrap" style="display:flex;gap:8px;align-items:center;">
+      <input id="numVal1" type="text" value="${v1}" placeholder="Min" oninput="this.value=this.value.replace(/[^0-9.\-]/g,'')">
+      <span>~</span>
+      <input id="numVal2" type="text" placeholder="Max" oninput="this.value=this.value.replace(/[^0-9.\-]/g,'')">
+    </div>`;
+  } else {
+    inputsHtml = `<div class="fp-num-row" id="numInputsWrap" style="display:flex;gap:8px;align-items:center;">
+      <input id="numVal1" type="text" value="${v1}" placeholder="输入数值" oninput="this.value=this.value.replace(/[^0-9.\-]/g,'')">
+    </div>`;
+  }
+  const oldWrap = document.getElementById('numInputsWrap');
+  if (oldWrap) oldWrap.outerHTML = inputsHtml;
+}
+
+function renderEnumPanel(colKey, existing) {
+  const baseData = getMainFilteredData();
+  const allValues = [...new Set(baseData.map(r => String(r[colKey])))].sort();
+  const checked = existing.checkedValues || new Set(allValues);
+  return `<input class="fp-search" type="text" placeholder="搜索枚举值...">
+    <div class="fp-enum-actions">
+      <button onclick="enumSelectAll('${colKey}')">全选</button>
+      <button onclick="enumInvert('${colKey}')">反选</button>
+    </div>
+    <div class="fp-enum-list" id="enumList">
+      ${allValues.map(v => `<label data-val="${v}"><input type="checkbox" value="${v}" ${checked.has(v)?'checked':''}>${v}</label>`).join('')}
+    </div>`;
+}
+
+function renderTextPanel(colKey, existing) {
+  const val = existing.value || '';
+  return `<input class="fp-text-input" type="text" placeholder="请输入包含的关键字..." value="${val}">`;
+}
+
+function filterEnumOptions(query) {
+  const list = document.getElementById('enumList');
+  if (!list) return;
+  const labels = list.querySelectorAll('label');
+  const q = query.toLowerCase();
+  labels.forEach(l => {
+    l.style.display = l.dataset.val.toLowerCase().includes(q) ? '' : 'none';
+  });
+}
+
+function initEnumState(colKey, existing) {
+  // already set in render via checked attr
+}
+
+function enumSelectAll(colKey) {
+  document.querySelectorAll('#enumList input[type="checkbox"]').forEach(cb => { cb.checked = true; });
+}
+
+function enumInvert(colKey) {
+  document.querySelectorAll('#enumList input[type="checkbox"]').forEach(cb => { cb.checked = !cb.checked; });
+}
+
+function filterPanelFooter(colKey, type) {
+  return `<div class="fp-actions">
+    <button class="fp-btn-reset" onclick="resetFilter('${colKey}')">重置</button>
+    <button class="fp-btn-ok" onclick="applyFilter('${colKey}','${type}')">确认</button>
+  </div>`;
+}
+
+// ==================== APPLY / RESET FILTERS ====================
+function applyFilter(colKey, type) {
+  if (type === 'number') {
+    const op = document.querySelector('.fp-operator')?.value || '>=';
+    const v1 = parseFloat(document.getElementById('numVal1')?.value);
+    if (op === 'between') {
+      const v2 = parseFloat(document.getElementById('numVal2')?.value);
+      if (isNaN(v1) || isNaN(v2)) { closeFilterPanel(); return; }
+      columnFilters[colKey] = { type: 'number', op, v1, v2, active: true };
+    } else {
+      if (isNaN(v1)) { closeFilterPanel(); return; }
+      columnFilters[colKey] = { type: 'number', op, v1, active: true };
+    }
+  } else if (type === 'enum') {
+    const checked = new Set();
+    document.querySelectorAll('#enumList input[type="checkbox"]:checked').forEach(cb => checked.add(cb.value));
+    const baseData = getMainFilteredData();
+    const allValues = [...new Set(baseData.map(r => String(r[colKey])))];
+    const allChecked = allValues.every(v => checked.has(v));
+    if (checked.size === 0) {
+      delete columnFilters[colKey];
+      closeFilterPanel();
+      currentPage = 1;
+      fullRefresh();
+      return;
+    }
+    if (allChecked) {
+      delete columnFilters[colKey];
+      closeFilterPanel();
+      currentPage = 1;
+      fullRefresh();
+      return;
+    }
+    columnFilters[colKey] = { type: 'enum', checkedValues: checked, active: true };
+  } else if (type === 'text') {
+    const val = document.querySelector('.fp-text-input')?.value.trim();
+    if (!val) {
+      delete columnFilters[colKey];
+      closeFilterPanel();
+      currentPage = 1;
+      fullRefresh();
+      return;
+    }
+    columnFilters[colKey] = { type: 'text', value: val, active: true };
+  }
+  closeFilterPanel();
+  currentPage = 1;
+  fullRefresh();
+}
+
+function resetFilter(colKey) {
+  delete columnFilters[colKey];
+  closeFilterPanel();
+  currentPage = 1;
+  fullRefresh();
+}
+
+function clearAllFilters() {
+  columnFilters = {};
+  closeFilterPanel();
+  currentPage = 1;
+  fullRefresh();
+  showToast('已清除所有列过滤条件');
+}
+
+// ==================== MAIN SEARCH ====================
+function mainSearch() {
+  mainQuery.category = document.getElementById('mainCategory').value;
+  mainQuery.year = document.getElementById('mainYear').value;
+  // Reset all column filters when main search changes
+  columnFilters = {};
+  closeFilterPanel();
+  currentPage = 1;
+  fullRefresh();
+  showToast('已重新查询，列过滤条件已重置');
+}
+
+// ==================== EXPORT ====================
+function exportData() {
+  const filtered = getFullFilteredData();
+  if (filtered.length === 0) { showToast('没有数据可导出', 'warn'); return; }
+  const headers = COLUMNS.map(c => c.label);
+  const keys = COLUMNS.map(c => c.key);
+  const csvRows = [headers.join(',')];
+  filtered.forEach(row => {
+    const vals = keys.map(k => {
+      let v = row[k];
+      if (typeof v === 'string' && (v.includes(',') || v.includes('"'))) {
+        v = '"' + v.replace(/"/g, '""') + '"';
+      }
+      return v;
+    });
+    csvRows.push(vals.join(','));
+  });
+  const blob = new Blob(['﻿' + csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `明细导出_${Date.now()}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  showToast(`已导出 ${filtered.length} 条数据（所见即所得）`);
+}
+
+// ==================== UTILS ====================
+function fullRefresh() {
+  renderTableHead();
+  renderBody();
+  setupFilterBtnListeners();
+}
+
+function showToast(msg, type) {
+  const existing = document.querySelector('.toast');
+  if (existing) existing.remove();
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.style.background = type === 'warn' ? '#faad14' : '#52c41a';
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 2000);
+}
+
+function updateResetAllBtn() {
+  const hasFilter = Object.keys(columnFilters).length > 0;
+  document.getElementById('btnResetAll').disabled = !hasFilter;
+}
+
+// ==================== GLOBAL CLICK TO CLOSE ====================
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.filter-panel') && !e.target.closest('.filter-btn')) {
+    closeFilterPanel();
+  }
+});
+
+// ==================== INIT ====================
+fullRefresh();
+</script>
+</body>
+</html>
